@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><link rel="manifest" href="manifest.json">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11111e">
+<title>星域棋局：星际争锋</title>
+<style>
+  * { box-sizing: border-box; }
+
+  :root {
+    --bg: #11111e;
+    --panel: #201f35;
+    --panel2: #171728;
+    --line: #494666;
+    --purple: #9673ff;
+    --gold: #ffd66b;
+    --red: #ff626f;
+    --green: #6cf0a5;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 22px 14px 40px;
+    color: #f5f1ff;
+    font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+    background:
+      radial-gradient(ellipse at 50% -10%, #51437f 0, transparent 48%),
+      radial-gradient(ellipse at 100% 50%, #28224b 0, transparent 38%),
+      linear-gradient(160deg, #171626, #0d0e18 75%);
+  }
+
+  button { font: inherit; }
+
+  .game { width: min(960px, 100%); margin: auto; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  h1 { margin:0; font-size:clamp(25px, 5vw, 37px); letter-spacing:.5px; }
+  .subtitle { color:#b9b5d1; margin:5px 0 18px; }
+
+  .panel {
+    background: linear-gradient(145deg, #25243d, #1c1b2e);
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    padding: 15px;
+    margin-bottom: 13px;
+    box-shadow: 0 10px 28px #0005;
+  }
+
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+  .stat { text-align:center; background:#171728; border-radius:11px; padding:11px 6px; }
+  .stat small { display:block; color:#aaa7c5; margin-bottom:3px; }
+  .stat strong { font-size:21px; }
+
+  .section-title, .battle-head {
+    display:flex; justify-content:space-between; align-items:center; gap:10px;
+    margin-bottom:10px;
+  }
+  .muted { color:#aaa7c5; font-size:13px; }
+
+  .board-wrap {
+    position:relative;
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+    isolation:isolate;
+  }
+
+  .team {
+    min-width:0;
+    padding:11px;
+    background:linear-gradient(145deg,#292847,#1a1b30);
+    border:1px solid #494765;
+    border-radius:12px;
+  }
+  .team.enemy { background:linear-gradient(145deg,#422c47,#241b32); }
+  .team-title { display:flex; justify-content:space-between; margin-bottom:9px; font-weight:800; }
+  .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+
+  .slot {
+    position:relative;
+    min-height:112px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border:1px dashed #555271;
+    border-radius:10px;
+    background:#151626aa;
+    transition:background .2s, border-color .2s;
+  }
+  .player-grid .slot { cursor:pointer; }
+  .player-grid .slot:hover { border-color:#c1a8ff; background:#302951; }
+  .slot.empty { color:#77738e; font-size:12px; }
+
+  .unit {
+    position:relative;
+    z-index:1;
+    width:100%;
+    overflow:hidden;
+    padding:7px 5px;
+    text-align:center;
+    border:1px solid #8370bd;
+    border-radius:9px;
+    background:linear-gradient(150deg,#453a72,#24213e);
+    box-shadow:0 3px 9px #0006;
+    transition:filter .2s, opacity .2s, transform .2s;
+  }
+  .enemy .unit { border-color:#a36276; background:linear-gradient(150deg,#673c56,#322039); }
+  .unit.selected { outline:3px solid var(--gold); transform:translateY(-3px); }
+  .unit.dead { filter:grayscale(1) brightness(.55); opacity:.5; }
+  .unit.attacking { animation: lunge .48s cubic-bezier(.2,.8,.2,1); z-index:3; }
+  .unit.hit { animation: hit .36s ease-in-out; }
+  .unit.critical { animation: crit .5s ease-in-out; z-index:4; }
+  .unit .emoji { font-size:29px; line-height:1.15; filter:drop-shadow(0 3px 3px #0008); }
+  .unit .name { font-weight:800; font-size:12px; white-space:nowrap; }
+  .unit .numbers { color:#e0d9ff; font-size:11px; margin-top:3px; }
+  .enemy .unit .numbers { color:#ffd2d4; }
+  .hpbar { height:6px; background:#101016; border-radius:8px; overflow:hidden; margin-top:5px; }
+  .hpbar i { display:block; height:100%; background:linear-gradient(90deg,#33c878,#9bff91); transition:width .38s; }
+  .enemy .hpbar i { background:linear-gradient(90deg,#df3c61,#ff985e); }
+  .dead-label {
+    position:absolute; inset:0; z-index:4; display:grid; place-items:center;
+    color:#fff; font-size:26px; font-weight:1000;
+    text-shadow:0 2px 6px #000; pointer-events:none;
+  }
+
+  .vs { text-align:center; font-size:13px; color:#d5c4ff; margin:9px 0; }
+  .bench { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+  .bench .slot { min-height:96px; }
+
+  .shop { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+  .shop-card {
+    border:1px solid #555071; border-radius:11px; padding:10px 6px;
+    text-align:center; background:linear-gradient(150deg,#302b4d,#1c1b2f);
+  }
+  .shop-card .emoji { font-size:30px; filter:drop-shadow(0 3px 4px #0008); }
+  .shop-card .name { font-weight:800; font-size:13px; }
+  .shop-card .desc { color:#aaa7c5; font-size:11px; min-height:30px; margin:3px 0; }
+
+  button {
+    border:0; border-radius:9px; padding:10px 13px; color:#fff;
+    background:#6750b5; font-weight:800; cursor:pointer;
+    transition:transform .15s,filter .15s,opacity .15s, box-shadow .15s;
+  }
+  button:hover:not(:disabled) { transform:translateY(-2px); filter:brightness(1.15); box-shadow:0 4px 12px #0004; }
+  button:active:not(:disabled) { transform:translateY(1px) scale(.98); }
+  button:disabled { opacity:.42; cursor:not-allowed; }
+  .shop-card button { width:100%; padding:7px 4px; font-size:12px; }
+  .gold-btn { background:#a8792f; }
+  .green-btn { background:#318866; }
+  .red-btn { background:#a34c67; }
+  .gray-btn { background:#55566d; }
+
+  .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .actions .right { margin-left:auto; }
+  .hint { margin:10px 0 0; color:#b9b5d1; font-size:13px; }
+  .notice { min-height:20px; color:#ffe28a; font-size:13px; margin-top:8px; }
+
+  .log {
+    height:125px; overflow:auto; background:#141421; padding:10px;
+    border-radius:9px; font-size:13px; line-height:1.65;
+  }
+  .log div { border-bottom:1px solid #ffffff0b; padding:2px 0; }
+
+  /* 战斗特效层 */
+  .fx-layer { position:absolute; inset:0; z-index:8; overflow:visible; pointer-events:none; }
+  .projectile {
+    position:absolute; left:0; top:0; font-size:22px; line-height:1;
+    filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 12px #b794ff);
+    animation: projectile .32s ease-in forwards;
+  }
+  .projectile.enemy-shot {
+    filter:drop-shadow(0 0 8px #ff5b73) drop-shadow(0 0 13px #ff9a54);
+  }
+  .damage-number {
+    position:absolute; color:#fff1a3; font-weight:1000; font-size:22px;
+    text-shadow:0 2px 2px #321b00, 0 0 10px #ff982e;
+    animation: damageFloat .85s cubic-bezier(.2,.7,.2,1) forwards;
+    white-space:nowrap;
+  }
+  .damage-number.enemy-damage { color:#ffb5bd; text-shadow:0 2px 2px #300,0 0 10px #ff415d; }
+  .damage-number.critical-number { color:#fff; font-size:29px; text-shadow:0 0 6px #fff,0 0 18px #ffb31c,0 2px 2px #000; }
+  .impact-ring {
+    position:absolute; width:24px; height:24px; border:3px solid #fff3a7;
+    border-radius:50%; transform:translate(-50%,-50%);
+    box-shadow:0 0 12px #ffbd43; animation:ring .48s ease-out forwards;
+  }
+  .impact-ring.enemy-ring { border-color:#ff8e9b; box-shadow:0 0 12px #ff4160; }
+  .slash {
+    position:absolute; width:75px; height:4px; border-radius:50%;
+    background:linear-gradient(90deg,transparent,#fff,#fff9bd,transparent);
+    box-shadow:0 0 12px #fff,0 0 18px #b88dff;
+    transform:translate(-50%,-50%) rotate(-35deg) scaleX(.1);
+    animation:slash .32s ease-out forwards;
+  }
+  .slash.enemy-slash { background:linear-gradient(90deg,transparent,#ffb2b8,#fff,transparent); box-shadow:0 0 12px #ff6575; }
+  .kill-burst {
+    position:absolute; width:14px; height:14px; border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle,#fff 0 10%,#ffe48a 20%,#ff7b32 45%,transparent 72%);
+    animation:killBurst .65s ease-out forwards;
+  }
+  .kill-word {
+    position:absolute; color:#fff2b0; font-size:17px; font-weight:1000;
+    text-shadow:0 2px 5px #650,0 0 14px #ff8a28;
+    transform:translate(-50%,-50%) scale(.6);
+    animation:killWord .75s ease-out forwards; white-space:nowrap;
+  }
+  .particle {
+    position:absolute; width:6px; height:6px; border-radius:50%;
+    background:var(--color,#ffe785); box-shadow:0 0 8px var(--color,#ffe785);
+    animation:particle .62s ease-out forwards;
+  }
+  .screen-flash {
+    position:fixed; z-index:7; inset:0; pointer-events:none;
+    background:radial-gradient(circle at var(--x) var(--y),#fff8 0, #ffca6c55 10%,transparent 43%);
+    animation:flash .4s ease-out forwards;
+  }
+  .board-shake { animation:boardShake .28s ease-in-out; }
+  .battle-banner {
+    position:absolute; z-index:6; left:50%; top:50%;
+    color:#fff0aa; font-size:clamp(24px,6vw,43px); font-weight:1000;
+    text-shadow:0 3px 4px #000,0 0 18px #ff8a24;
+    white-space:nowrap; pointer-events:none;
+    transform:translate(-50%,-50%) scale(.5);
+    animation:banner .85s ease-out forwards;
+  }
+
+  .overlay {
+    position:fixed; inset:0; display:none; place-items:center; padding:20px;
+    background:#080712d9; z-index:10;
+  }
+  .overlay.show { display:grid; animation:fade .25s; }
+  .modal {
+    width:min(410px,100%); text-align:center; padding:28px; border-radius:18px;
+    background:linear-gradient(145deg,#302d4c,#1e1d31);
+    border:1px solid #8172ad; box-shadow:0 20px 60px #0009; animation:pop .3s;
+  }
+  .modal h2 { margin:0 0 8px; font-size:30px; }
+  .modal p { color:#d1cde0; line-height:1.6; }
+
+  @keyframes lunge {
+    0%,100% { transform:translate(0,0) scale(1); }
+    45% { transform:translate(12px,-12px) scale(1.13); filter:brightness(1.7); }
+  }
+  .enemy .unit.attacking { animation:lungeEnemy .48s cubic-bezier(.2,.8,.2,1); }
+  @keyframes lungeEnemy {
+    0%,100% { transform:translate(0,0) scale(1); }
+    45% { transform:translate(-12px,-12px) scale(1.13); filter:brightness(1.7); }
+  }
+  @keyframes hit {
+    0%,100% { transform:translateX(0); }
+    20% { transform:translateX(-6px) rotate(-2deg); filter:brightness(2); }
+    45% { transform:translateX(6px) rotate(2deg); }
+    70% { transform:translateX(-3px); }
+  }
+  @keyframes crit {
+    0%,100% { transform:scale(1); }
+    35% { transform:scale(1.2); filter:brightness(2.2) saturate(1.5); box-shadow:0 0 22px #ffc342; }
+  }
+  @keyframes projectile {
+    from { transform:translate(var(--x1),var(--y1)) scale(.5) rotate(0); opacity:0; }
+    12% { opacity:1; }
+    to { transform:translate(var(--x2),var(--y2)) scale(1.2) rotate(220deg); opacity:0; }
+  }
+  @keyframes damageFloat {
+    0% { opacity:0; transform:translate(-50%,-20%) scale(.5); }
+    18% { opacity:1; transform:translate(-50%,-50%) scale(1.2); }
+    100% { opacity:0; transform:translate(-50%,-145%) scale(.9); }
+  }
+  @keyframes ring { from { opacity:1; width:12px; height:12px; } to { opacity:0; width:78px; height:78px; } }
+  @keyframes slash { 0% { opacity:0; transform:translate(-50%,-50%) rotate(-35deg) scaleX(.1); } 30% { opacity:1; } 100% { opacity:0; transform:translate(-50%,-50%) rotate(-35deg) scaleX(1.2); } }
+  @keyframes killBurst { 0% { opacity:1; transform:translate(-50%,-50%) scale(.4); } 100% { opacity:0; transform:translate(-50%,-50%) scale(8); } }
+  @keyframes killWord { 0% { opacity:0; transform:translate(-50%,-40%) scale(.4); } 25% { opacity:1; transform:translate(-50%,-70%) scale(1.2); } 100% { opacity:0; transform:translate(-50%,-150%) scale(1); } }
+  @keyframes particle { from { opacity:1; transform:translate(0,0) scale(1); } to { opacity:0; transform:translate(var(--dx),var(--dy)) scale(.15); } }
+  @keyframes flash { 0% { opacity:.85; } 100% { opacity:0; } }
+  @keyframes boardShake { 20% { transform:translateX(-5px); } 40% { transform:translateX(5px); } 60% { transform:translateX(-4px); } 80% { transform:translateX(3px); } }
+  @keyframes banner { 0% { opacity:0; transform:translate(-50%,-50%) scale(.4); } 22% { opacity:1; transform:translate(-50%,-50%) scale(1.15); } 65% { opacity:1; transform:translate(-50%,-50%) scale(1); } 100% { opacity:0; transform:translate(-50%,-75%) scale(.95); } }
+  @keyframes fade { from {opacity:0} to {opacity:1} }
+  @keyframes pop { from {transform:scale(.8);opacity:0} to {transform:scale(1);opacity:1} }
+
+  @media(max-width:640px) {
+    body { padding:15px 9px 30px; }
+    .stats { grid-template-columns:repeat(2,1fr); }
+    .board-wrap { grid-template-columns:1fr; }
+    .shop { grid-template-columns:repeat(3,1fr); }
+    .shop-card:nth-child(n+4) { display:none; }
+    .slot { min-height:94px; }
+    .actions .right { margin-left:0; }
+    .panel { padding:12px; }
+  }
+
+  @media(prefers-reduced-motion:reduce) {
+    *, *::before, *::after { animation-duration:.01ms !important; scroll-behavior:auto !important; }
+  }
+</style>
+</head>
+<body>
+<main class="game">
+  <header>
+    <h1>✨ 星域棋局</h1>
+    <span>原创迷你自走棋</span>
+  </header>
+  <p class="subtitle">招募星际英雄、调整阵型，击败逐渐变强的对手。</p>
+
+  <section class="panel stats">
+    <div class="stat"><small>回合</small><strong id="round">1</strong></div>
+    <div class="stat"><small>金币</small><strong>🪙 <span id="gold">10</span></strong></div>
+    <div class="stat"><small>生命</small><strong>❤️ <span id="life">3</span></strong></div>
+    <div class="stat"><small>胜场</small><strong>🏆 <span id="wins">0</span></strong></div>
+  </section>
+
+  <section class="panel">
+    <div class="battle-head">
+      <strong>🪐 对战棋盘</strong>
+      <span class="muted" id="battleStatus">布置你的阵容</span>
+    </div>
+
+    <div class="board-wrap" id="boardWrap">
+      <div class="team">
+        <div class="team-title"><span>🟦 星域小队</span><span id="teamCount">0 / 6</span></div>
+        <div class="grid player-grid" id="playerBoard"></div>
+      </div>
+      <div class="team enemy">
+        <div class="team-title"><span>🟥 对手阵容</span><span id="enemyCount">等待对战</span></div>
+        <div class="grid" id="enemyBoard"></div>
+      </div>
+      <div class="fx-layer" id="fxLayer"></div>
+    </div>
+
+    <div class="vs">⚡ 双方就位后，英雄将自动战斗</div>
+    <div class="section-title"><strong>🪑 预备席</strong><span class="muted">最多 5 名英雄</span></div>
+    <div class="bench" id="bench"></div>
+    <div class="notice" id="notice"></div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">
+      <strong>🃏 英雄招募</strong>
+      <span class="muted">刷新商店：2 金币</span>
+    </div>
+    <div class="shop" id="shop"></div>
+    <div class="actions" style="margin-top:12px">
+      <button class="gold-btn" id="reroll">🔄 刷新商店（2金）</button>
+      <button class="gray-btn" id="sell">💰 出售选中英雄</button>
+      <button class="green-btn right" id="fight">⚔️ 开始战斗</button>
+      <button id="next" style="display:none">➡️ 下一回合</button>
+    </div>
+    <p class="hint" id="hint">布阵完成后开始战斗。每回合结束会获得补给金币。</p>
+  </section>
+
+  <section class="panel">
+    <strong>📜 战斗记录</strong>
+    <div class="log" id="log" aria-live="polite"></div>
+  </section>
+  <button class="gray-btn" id="restart">↻ 重新开始</button>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="resultTitle"></h2>
+    <p id="resultText"></p>
+    <button id="playAgain">再来一局</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const heroes = [
+    { id:"nova",  name:"星火枪手", emoji:"🌟", cost:2, hp:38, atk:9,  desc:"远程输出 · 稳定攻击" },
+    { id:"moss",  name:"苔原守卫", emoji:"🪨", cost:2, hp:68, atk:6,  desc:"坚实前排 · 高生命" },
+    { id:"luna",  name:"月影术士", emoji:"🌙", cost:3, hp:43, atk:13, desc:"法术伤害 · 强力攻击" },
+    { id:"bolt",  name:"雷鸣机甲", emoji:"🤖", cost:3, hp:54, atk:10, desc:"均衡战士 · 稳扎稳打" },
+    { id:"bloom", name:"花灵医师", emoji:"🌸", cost:3, hp:48, atk:7,  desc:"攻击时治疗一名队友" },
+    { id:"comet", name:"彗星骑士", emoji:"☄️", cost:4, hp:60, atk:14, desc:"有几率打出暴击" },
+    { id:"void",  name:"虚空龙裔", emoji:"🐉", cost:5, hp:74, atk:16, desc:"稀有英雄 · 强力核心" }
+  ];
+
+  const $ = id => document.getElementById(id);
+  let game;
+  let timer = null;
+
+  function makeUnit(hero, uidPrefix = "unit") {
+    return {
+      uid: `${uidPrefix}-${Date.now()}-${Math.random().toString(36).slice(2,9)}`,
+      id: hero.id, hp: hero.hp, maxHp: hero.hp, atk: hero.atk
+    };
+  }
+
+  function heroOf(unit) {
+    return heroes.find(hero => hero.id === unit.id) || heroes[0];
+  }
+
+  function addLog(message) {
+    const row = document.createElement("div");
+    row.textContent = message;
+    $("log").appendChild(row);
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function rollShop() {
+    return Array.from({length:5}, () => heroes[Math.floor(Math.random() * heroes.length)]);
+  }
+
+  function startGame() {
+    clearTimeout(timer);
+    game = {
+      round:1, gold:8, life:3, wins:0,
+      board:Array(6).fill(null), bench:Array(5).fill(null),
+      shop:rollShop(), selected:null, phase:"prep",
+      playerCombat:[], enemyCombat:[],
+      activeUid:null, hitUid:null, criticalUid:null,
+      enemyActiveUid:null, enemyHitUid:null, enemyCriticalUid:null,
+      battleToken:0
+    };
+
+    // 初始阵容给玩家一个基础前排和两名输出，避免开局只能空等招募。
+    game.board[1] = makeUnit(heroes.find(h => h.id === "moss"), "starter");
+    game.board[3] = makeUnit(heroes.find(h => h.id === "nova"), "starter");
+    game.board[4] = makeUnit(heroes.find(h => h.id === "luna"), "starter");
+
+    $("log").replaceChildren();
+    $("overlay").classList.remove("show");
+    clearEffects();
+    addLog("🌌 星域棋局开始！敌方阵容从第一回合起就会认真反击。");
+    render();
+  }
+
+  function clearEffects() {
+    $("fxLayer").replaceChildren();
+    document.querySelectorAll(".screen-flash").forEach(el => el.remove());
+  }
+
+  function unitHTML(unit, selected, activeUid, hitUid, criticalUid, combat) {
+    const hero = heroOf(unit);
+    const dead = combat && unit.hp <= 0;
+    const percent = Math.max(0, Math.min(100, unit.hp / unit.maxHp * 100));
+    const classes = [
+      "unit",
+      selected ? "selected" : "",
+      dead ? "dead" : "",
+      activeUid === unit.uid ? "attacking" : "",
+      hitUid === unit.uid ? "hit" : "",
+      criticalUid === unit.uid ? "critical" : ""
+    ].filter(Boolean).join(" ");
+
+    return `<div class="${classes}" data-uid="${unit.uid}">
+      <div class="emoji">${hero.emoji}</div>
+      <div class="name">${hero.name}</div>
+      <div class="numbers">⚔️${unit.atk}　❤️${Math.max(0, unit.hp)}</div>
+      <div class="hpbar"><i style="width:${percent}%"></i></div>
+      ${dead ? '<div class="dead-label">💀</div>' : ""}
+    </div>`;
+  }
+
+  function render() {
+    $("round").textContent = game.round;
+    $("gold").textContent = game.gold;
+    $("life").textContent = game.life;
+    $("wins").textContent = game.wins;
+
+    const isFight = game.phase === "fight";
+    const playerUnits = isFight ? game.playerCombat : game.board;
+    $("teamCount").textContent = `${game.board.filter(Boolean).length} / 6`;
+    $("battleStatus").textContent =
+      game.phase === "fight" ? "战斗进行中！" :
+      game.phase === "result" ? "本回合战斗结束" : "布置你的阵容";
+
+    $("playerBoard").replaceChildren();
+    game.board.forEach((baseUnit, index) => {
+      const slot = document.createElement("div");
+      slot.className = `slot ${baseUnit ? "" : "empty"}`;
+
+      const shown = baseUnit
+        ? (isFight ? playerUnits.find(unit => unit.uid === baseUnit.uid) || baseUnit : baseUnit)
+        : null;
+
+      slot.innerHTML = shown
+        ? unitHTML(
+            shown,
+            game.selected?.area === "board" && game.selected.index === index,
+            game.activeUid, game.hitUid, game.criticalUid, isFight
+          )
+        : (game.phase === "prep" ? `空位 ${index + 1}` : "");
+
+      slot.addEventListener("click", () => boardClick(index));
+      $("playerBoard").appendChild(slot);
+    });
+
+    $("bench").replaceChildren();
+    game.bench.forEach((unit, index) => {
+      const slot = document.createElement("div");
+      slot.className = `slot ${unit ? "" : "empty"}`;
+      slot.innerHTML = unit
+        ? unitHTML(unit, game.selected?.area === "bench" && game.selected.index === index, null, null, null, false)
+        : "空位";
+      slot.addEventListener("click", () => benchClick(index));
+      $("bench").appendChild(slot);
+    });
+
+    $("enemyBoard").replaceChildren();
+    if (game.enemyCombat.length) {
+      game.enemyCombat.forEach(unit => {
+        const slot = document.createElement("div");
+        slot.className = "slot";
+        slot.innerHTML = unitHTML(
+          unit, false, game.enemyActiveUid, game.enemyHitUid, game.enemyCriticalUid, true
+        );
+        $("enemyBoard").appendChild(slot);
+      });
+      $("enemyCount").textContent = `${game.enemyCombat.filter(u => u.hp > 0).length} 存活`;
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const slot = document.createElement("div");
+        slot.className = "slot empty";
+        slot.textContent = "？";
+        $("enemyBoard").appendChild(slot);
+      }
+      $("enemyCount").textContent = "等待对战";
+    }
+
+    $("shop").replaceChildren();
+    game.shop.forEach((hero, index) => {
+      const card = document.createElement("div");
+      card.className = "shop-card";
+      card.innerHTML = `<div class="emoji">${hero.emoji}</div>
+        <div class="name">${hero.name}</div>
+        <div class="desc">${hero.desc}<br>⚔️${hero.atk}　❤️${hero.hp}</div>
+        <button class="gold-btn">招募 ${hero.cost}🪙</button>`;
+      const buyButton = card.querySelector("button");
+      buyButton.disabled =
+        game.phase !== "prep" || game.gold < hero.cost || game.bench.every(Boolean);
+      buyButton.addEventListener("click", () => buy(index));
+      $("shop").appendChild(card);
+    });
+
+    const preparing = game.phase === "prep";
+    $("reroll").disabled = !preparing || game.gold < 2;
+    $("sell").disabled = !preparing || !game.selected;
+    $("fight").style.display = preparing ? "" : "none";
+    $("fight").disabled = !preparing || game.board.every(unit => !unit);
+    $("next").style.display = game.phase === "result" && game.life > 0 ? "" : "none";
+    $("next").disabled = game.phase !== "result" || game.life <= 0;
+
+    $("notice").textContent = game.selected
+      ? "已选中英雄：点击棋盘空位放置；点击其他棋子可交换位置。"
+      : "点击棋子选中，再点空位移动；也可以将预备席英雄放上棋盘。";
+
+    $("hint").textContent = game.phase === "fight"
+      ? "战斗自动进行中，注意观察英雄技能、暴击和击杀特效。"
+      : game.phase === "result"
+        ? "回合结束。整理阵容后点击“下一回合”继续。"
+        : "初始敌军更强：招募英雄、调整阵容，再开始战斗。";
+  }
+
+  function locateSelected() {
+    if (!game.selected) return null;
+    return game.selected.area === "board"
+      ? {area:"board", index:game.selected.index, unit:game.board[game.selected.index]}
+      : {area:"bench", index:game.selected.index, unit:game.bench[game.selected.index]};
+  }
+
+  function boardClick(index) {
+    if (game.phase !== "prep") return;
+    const target = game.board[index];
+    const selected = locateSelected();
+
+    if (!selected) {
+      if (target) { game.selected = {area:"board", index}; render(); }
+      return;
+    }
+    if (selected.area === "board" && selected.index === index) {
+      game.selected = null; render(); return;
+    }
+
+    if (selected.area === "bench") {
+      game.board[index] = selected.unit;
+      game.bench[selected.index] = target || null;
+    } else {
+      game.board[index] = selected.unit;
+      game.board[selected.index] = target || null;
+    }
+
+    game.selected = null;
+    render();
+  }
+
+  function benchClick(index) {
+    if (game.phase !== "prep") return;
+    const target = game.bench[index];
+    const selected = locateSelected();
+
+    if (!selected) {
+      if (target) { game.selected = {area:"bench", index}; render(); }
+      return;
+    }
+    if (selected.area === "bench" && selected.index === index) {
+      game.selected = null; render(); return;
+    }
+
+    if (selected.area === "board") {
+      game.bench[index] = selected.unit;
+      game.board[selected.index] = target || null;
+    } else {
+      game.bench[index] = selected.unit;
+      game.bench[selected.index] = target || null;
+    }
+
+    game.selected = null;
+    render();
+  }
+
+  function buy(index) {
+    if (game.phase !== "prep") return;
+    const hero = game.shop[index];
+    const emptyIndex = game.bench.findIndex(unit => !unit);
+    if (!hero || emptyIndex < 0 || game.gold < hero.cost) return;
+
+    game.gold -= hero.cost;
+    game.bench[emptyIndex] = makeUnit(hero);
+    addLog(`🃏 招募「${hero.name}」，花费 ${hero.cost} 金币。`);
+    render();
+  }
+
+  function sellSelected() {
+    const selected = locateSelected();
+    if (!selected || game.phase !== "prep") return;
+
+    const price = Math.max(1, Math.floor(heroOf(selected.unit).cost / 2));
+    const name = heroOf(selected.unit).name;
+    if (selected.area === "board") game.board[selected.index] = null;
+    else game.bench[selected.index] = null;
+
+    game.gold += price;
+    game.selected = null;
+    addLog(`💰 出售「${name}」，获得 ${price} 金币。`);
+    render();
+  }
+
+  function reroll() {
+    if (game.phase !== "prep" || game.gold < 2) return;
+    game.gold -= 2;
+    game.shop = rollShop();
+    addLog("🔄 商店已刷新。");
+    render();
+  }
+
+  function createEnemy() {
+    // 开局就有 4 名敌人，之后逐渐提高敌方人数、生命和攻击力。
+    const count = Math.min(6, 4 + Math.floor((game.round - 1) / 2));
+    const hpScale = 1.10 + (game.round - 1) * 0.075;
+    const atkScale = 1.08 + (game.round - 1) * 0.055;
+
+    return Array.from({length:count}, (_, index) => {
+      const hero = heroes[Math.floor(Math.random() * heroes.length)];
+      const hp = Math.round((hero.hp + game.round * 3) * hpScale);
+      return {
+        uid:`enemy-${game.round}-${index}-${Math.random().toString(36).slice(2,8)}`,
+        id:hero.id,
+        hp,
+        maxHp:hp,
+        atk:Math.round((hero.atk + Math.floor(game.round / 2)) * atkScale)
+      };
+    });
+  }
+
+  function spawnFlash(x, y) {
+    const flash = document.createElement("div");
+    flash.className = "screen-flash";
+    flash.style.setProperty("--x", `${x}px`);
+    flash.style.setProperty("--y", `${y}px`);
+    document.body.appendChild(flash);
+    setTimeout(() => flash.remove(), 450);
+  }
+
+  function spawnParticles(x, y, color, count = 12) {
+    const layer = $("fxLayer");
+    for (let i = 0; i < count; i++) {
+      const particle = document.createElement("span");
+      particle.className = "particle";
+      particle.style.left = `${x}px`;
+      particle.style.top = `${y}px`;
+      particle.style.setProperty("--color", color);
+      const angle = Math.random() * Math.PI * 2;
+      const distance = 24 + Math.random() * 62;
+      particle.style.setProperty("--dx", `${Math.cos(angle) * distance}px`);
+      particle.style.setProperty("--dy", `${Math.sin(angle) * distance}px`);
+      layer.appendChild(particle);
+      setTimeout(() => particle.remove(), 700);
+    }
+  }
+
+  function addBanner(text) {
+    const banner = document.createElement("div");
+    banner.className = "battle-banner";
+    banner.textContent = text;
+    $("fxLayer").appendChild(banner);
+    setTimeout(() => banner.remove(), 900);
+  }
+
+  function playImpact(attackerUid, targetUid, damage, isPlayer, critical, killed) {
+    const layer = $("fxLayer");
+    const wrapRect = $("boardWrap").getBoundingClientRect();
+    const attackerEl = document.querySelector(`[data-uid="${attackerUid}"]`);
+    const targetEl = document.querySelector(`[data-uid="${targetUid}"]`);
+    if (!attackerEl || !targetEl) return;
+
+    const attackerRect = attackerEl.getBoundingClientRect();
+    const targetRect = targetEl.getBoundingClientRect();
+    const x1 = attackerRect.left + attackerRect.width / 2 - wrapRect.left;
+    const y1 = attackerRect.top + attackerRect.height / 2 - wrapRect.top;
+    const x2 = targetRect.left + targetRect.width / 2 - wrapRect.left;
+    const y2 = targetRect.top + targetRect.height / 2 - wrapRect.top;
+
+    const projectile = document.createElement("span");
+    projectile.className = `projectile ${isPlayer ? "" : "enemy-shot"}`;
+    projectile.textContent = isPlayer ? "✦" : "◆";
+    projectile.style.setProperty("--x1", `${x1}px`);
+    projectile.style.setProperty("--y1", `${y1}px`);
+    projectile.style.setProperty("--x2", `${x2}px`);
+    projectile.style.setProperty("--y2", `${y2}px`);
+    layer.appendChild(projectile);
+    setTimeout(() => projectile.remove(), 380);
+
+    setTimeout(() => {
+      const ring = document.createElement("span");
+      ring.className = `impact-ring ${isPlayer ? "" : "enemy-ring"}`;
+      ring.style.left = `${x2}px`;
+      ring.style.top = `${y2}px`;
+      layer.appendChild(ring);
+      setTimeout(() => ring.remove(), 520);
+
+      const slash = document.createElement("span");
+      slash.className = `slash ${isPlayer ? "" : "enemy-slash"}`;
+      slash.style.left = `${x2}px`;
+      slash.style.top = `${y2}px`;
+      layer.appendChild(slash);
+      setTimeout(() => slash.remove(), 360);
+
+      const number = document.createElement("span");
+      number.className = `damage-number ${isPlayer ? "" : "enemy-damage"} ${critical ? "critical-number" : ""}`;
+      number.textContent = `${critical ? "暴击！ " : ""}-${damage}`;
+      number.style.left = `${x2}px`;
+      number.style.top = `${y2 - 12}px`;
+      layer.appendChild(number);
+      setTimeout(() => number.remove(), 900);
+
+      const color = isPlayer ? "#ffe58a" : "#ff657d";
+      spawnParticles(x2, y2, killed ? "#fff0a0" : color, killed ? 24 : 10);
+
+      if (killed) {
+        const burst = document.createElement("span");
+        burst.className = "kill-burst";
+        burst.style.left = `${x2}px`;
+        burst.style.top = `${y2}px`;
+        layer.appendChild(burst);
+        setTimeout(() => burst.remove(), 700);
+
+        const word = document.createElement("span");
+        word.className = "kill-word";
+        word.textContent = "击杀！";
+        word.style.left = `${x2}px`;
+        word.style.top = `${y2}px`;
+        layer.appendChild(word);
+        setTimeout(() => word.remove(), 800);
+
+        spawnFlash(targetRect.left + targetRect.width / 2, targetRect.top + targetRect.height / 2);
+        $("boardWrap").classList.remove("board-shake");
+        void $("boardWrap").offsetWidth;
+        $("boardWrap").classList.add("board-shake");
+      }
+    }, 140);
+  }
+
+  function alive(units) {
+    return units.filter(unit => unit.hp > 0);
+  }
+
+  function attackOne(from, to, isPlayer) {
+    const attackers = alive(from);
+    const targets = alive(to);
+    if (!attackers.length || !targets.length) return;
+
+    const attacker = attackers[Math.floor(Math.random() * attackers.length)];
+    const target = targets[Math.floor(Math.random() * targets.length)];
+
+    if (heroOf(attacker).id === "bloom") {
+      const wounded = alive(from)
+        .filter(unit => unit.hp < unit.maxHp)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+
+      if (wounded) {
+        const healing = Math.min(8, wounded.maxHp - wounded.hp);
+        wounded.hp += healing;
+        addLog(`🌸 花灵医师治疗队友 ${healing} 点生命。`);
+      }
+    }
+
+    const critical = heroOf(attacker).id === "comet" && Math.random() < 0.28;
+    const damage = Math.max(1, Math.round(attacker.atk * (critical ? 1.8 : 1)));
+    target.hp = Math.max(0, target.hp - damage);
+    const killed = target.hp <= 0;
+
+    if (isPlayer) {
+      game.activeUid = attacker.uid;
+      game.hitUid = target.uid;
+      game.criticalUid = critical ? attacker.uid : null;
+    } else {
+      game.enemyActiveUid = attacker.uid;
+      game.enemyHitUid = target.uid;
+      game.enemyCriticalUid = critical ? attacker.uid : null;
+    }
+
+    render();
+    playImpact(attacker.uid, target.uid, damage, isPlayer, critical, killed);
+
+    const attackerName = heroOf(attacker).name;
+    const targetName = heroOf(target).name;
+    if (killed) {
+      addLog(`💥 ${attackerName}${critical ? " 打出暴击并" : ""}击败了 ${targetName}！`);
+    } else {
+      addLog(`${critical ? "⚡ 暴击！" : "✨"} ${attackerName}攻击${targetName}，造成 ${damage} 点伤害。`);
+    }
+  }
+
+  function beginFight() {
+    if (game.phase !== "prep" || game.board.every(unit => !unit)) return;
+
+    game.phase = "fight";
+    game.selected = null;
+    game.enemyCombat = createEnemy();
+    game.playerCombat = game.board.filter(Boolean).map(unit => ({...unit, hp:unit.maxHp}));
+    game.battleToken++;
+
+    clearEffects();
+    addLog(`⚔️ 第 ${game.round} 回合开战！敌方派出 ${game.enemyCombat.length} 名英雄。`);
+    render();
+    addBanner("战斗开始！");
+    fightStep(game.battleToken);
+  }
+
+  function fightStep(token) {
+    if (token !== game.battleToken || game.phase !== "fight") return;
+
+    if (!alive(game.playerCombat).length) {
+      finishFight(false);
+      return;
+    }
+    if (!alive(game.enemyCombat).length) {
+      finishFight(true);
+      return;
+    }
+
+    attackOne(game.playerCombat, game.enemyCombat, true);
+
+    timer = setTimeout(() => {
+      if (token !== game.battleToken || game.phase !== "fight") return;
+
+      if (!alive(game.enemyCombat).length) {
+        finishFight(true);
+        return;
+      }
+
+      attackOne(game.enemyCombat, game.playerCombat, false);
+
+      timer = setTimeout(() => {
+        if (!alive(game.playerCombat).length) finishFight(false);
+        else if (!alive(game.enemyCombat).length) finishFight(true);
+        else fightStep(token);
+      }, 780);
+    }, 650);
+  }
+
+  function finishFight(won) {
+    clearTimeout(timer);
+    game.phase = "result";
+    game.activeUid = game.hitUid = game.criticalUid = null;
+    game.enemyActiveUid = game.enemyHitUid = game.enemyCriticalUid = null;
+
+    if (won) {
+      game.wins++;
+      const reward = 5 + Math.min(3, Math.floor(game.round / 2));
+      game.gold += reward;
+      addLog(`🏆 胜利！获得 ${reward} 金币奖励。`);
+      addBanner("胜利！");
+    } else {
+      game.life--;
+      addLog(`💔 战斗失败，失去 1 点生命，剩余 ${game.life} 点。`);
+      addBanner("战败！");
+    }
+
+    render();
+
+    if (game.life <= 0) {
+      $("resultTitle").textContent = "🌠 星域失守";
+      $("resultText").textContent =
+        `你坚持到了第 ${game.round} 回合，赢下 ${game.wins} 场战斗。重新招募和布阵，再来挑战吧！`;
+      $("overlay").classList.add("show");
+    }
+  }
+
+  function nextRound() {
+    if (game.phase !== "result" || game.life <= 0) return;
+
+    game.round++;
+    game.gold += 5;
+    game.phase = "prep";
+    game.enemyCombat = [];
+    game.playerCombat = [];
+    game.shop = rollShop();
+    clearEffects();
+
+    addLog(`🌤️ 第 ${game.round} 回合开始，获得 5 金币补给。`);
+    render();
+  }
+
+  $("reroll").addEventListener("click", reroll);
+  $("sell").addEventListener("click", sellSelected);
+  $("fight").addEventListener("click", beginFight);
+  $("next").addEventListener("click", nextRound);
+  $("restart").addEventListener("click", startGame);
+  $("playAgain").addEventListener("click", startGame);
+
+  startGame();
+})();
+</script>
+</body>
+</html>
